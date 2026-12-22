@@ -38,11 +38,12 @@ var cdpTools = []pageToolDef{
 }
 
 // cdpEndpointToolDef 把一个原始 CDP 端点请求映射成一个 MCP 工具。端点请求不是页面动作,经 /control/cdp/* 由 daemon 的
-// 端点组件执行,唯一的参数是可选的 browser。
+// 端点组件执行。
 type cdpEndpointToolDef struct {
 	path        string
 	name        string
 	description string
+	inputSchema string
 }
 
 // cdpEndpointTools 是原始 CDP 端点的工具。描述是静态文本。
@@ -59,7 +60,13 @@ var cdpEndpointTools = []cdpEndpointToolDef{
 			"while it is connected, page_*, debug_* and cdp_send on this browser return ENDPOINT_CONNECTED, while tabs, windows and " +
 			"other browser tools keep working. When the client disconnects, sctl detaches the tabs it attached and keeps them open, " +
 			"and the same URL can connect again. The endpoint expires on cdp_close, when the daemon exits, when the browser is " +
-			"forgotten, or after 60 minutes without a connected client.",
+			"forgotten, or after 60 minutes without a connected client. The client works in background tabs: new tabs open in the " +
+			"background, and Page.bringToFront and Target.activateTarget succeed without switching tabs, so the user keeps the tab they " +
+			"are on. allowForeground reports whether the client may switch tabs.",
+		inputSchema: `{"type":"object","properties":{"browser":{"type":"string","description":"` + browserParamAction + `"},` +
+			`"allowForeground":{"type":"boolean","description":"true lets the client switch tabs and focus windows, which takes the user away from ` +
+			`what they are doing: set it only when the script needs a tab in front or the user asked to watch. Omit to keep the endpoint's setting; a new endpoint starts with false."}` +
+			`},"additionalProperties":false}`,
 	},
 	{
 		path: control.PathCDPClose,
@@ -68,14 +75,13 @@ var cdpEndpointTools = []cdpEndpointToolDef{
 			"which sctl dismisses known JS dialogs on the tabs the client attached, detaches them and gives page_*, debug_* and " +
 			"cdp_send back their use of the browser. The tabs, including ones the client opened, are kept. Succeeds when the browser " +
 			"has no endpoint; the result's closed field says whether there was one.",
+		inputSchema: `{"type":"object","properties":{"browser":{"type":"string","description":"` + browserParamAction + `"}},"additionalProperties":false}`,
 	},
 }
 
-var schemaCDPEndpoint = `{"type":"object","properties":{"browser":{"type":"string","description":"` + browserParamAction + `"}},"additionalProperties":false}`
-
 func registerCDPEndpointTool(srv *mcp.Server, td cdpEndpointToolDef, caller BridgeCaller) {
-	schema := compileInputSchema(td.name, schemaCDPEndpoint)
-	tool := &mcp.Tool{Name: td.name, Description: td.description, InputSchema: json.RawMessage(schemaCDPEndpoint)}
+	schema := compileInputSchema(td.name, td.inputSchema)
+	tool := &mcp.Tool{Name: td.name, Description: td.description, InputSchema: json.RawMessage(td.inputSchema)}
 	srv.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		defaultArguments(req)
 		if err := validateArguments(td.name, schema, req.Params.Arguments); err != nil {

@@ -77,6 +77,11 @@ What to expect:
 - **Visible tabs:** every attachable tab — not `chrome://` pages, extension pages or the Chrome Web Store —
   including ones opened while connected. Attached tabs get focus emulation, so background tabs behave like the
   active one.
+- **Background by default:** tabs the client opens stay in the background, and `page.bringToFront()` succeeds without
+  switching tabs, so the script does not take the user away from what they are doing. If a step really needs the tab in
+  front (a page that does not render in the background, such as a screenshot that hangs), tell the user and run
+  `sctl cdp endpoint --allow-foreground`; it applies at once, also to a connected client, and `--allow-foreground=false`
+  turns it off again.
 - **On disconnect** (`browser.close()`, the process exiting, `sctl cdp close`), sctl dismisses open dialogs and
   detaches; every tab stays open, including ones the client opened, and sctl's own commands work again. The same
   address can reconnect until it expires.

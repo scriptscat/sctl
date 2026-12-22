@@ -372,6 +372,10 @@ func (e *emulation) execute(req cdpRequest, r route) (any, error) {
 	if feature, ok := unsupportedFeature(req.Method); ok {
 		return nil, notSupported(req.Method, feature)
 	}
+	if req.Method == "Page.bringToFront" && !e.b.ForegroundAllowed() {
+		// 应答成功而不是报错:Playwright 与 Puppeteer 的脚本把它当作不会失败的准备步骤。
+		return struct{}{}, nil
+	}
 	if r.kind != childRoute {
 		domain, _, _ := strings.Cut(req.Method, ".")
 		switch domain {
@@ -573,7 +577,7 @@ func (e *emulation) getTargetInfo(targetID string) (any, error) {
 }
 
 // createTarget 在这个浏览器里打开标签页;客户端自动附加时,应答之前已报告它被附加——Playwright 拿到 targetId 就去找
-// 那个页面。只有默认浏览器上下文。
+// 那个页面。只有默认浏览器上下文。不允许抢前台时总在后台打开:Playwright 的 newPage 从不带 background。
 func (e *emulation) createTarget(req cdpRequest) (any, error) {
 	var p struct {
 		URL              string `json:"url"`
@@ -590,7 +594,7 @@ func (e *emulation) createTarget(req cdpRequest) (any, error) {
 	if url == "" {
 		url = "about:blank"
 	}
-	opened, err := e.b.Open(e.ctx, url, p.Background)
+	opened, err := e.b.Open(e.ctx, url, p.Background || !e.b.ForegroundAllowed())
 	if err != nil {
 		return nil, err
 	}
@@ -624,6 +628,9 @@ func (e *emulation) activateTarget(req cdpRequest) (any, error) {
 	tab, err := e.targetParam(req)
 	if err != nil {
 		return nil, err
+	}
+	if !e.b.ForegroundAllowed() {
+		return struct{}{}, nil
 	}
 	if err := e.b.ActivateTab(e.ctx, tab); err != nil {
 		return nil, err

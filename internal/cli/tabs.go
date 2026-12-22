@@ -71,18 +71,16 @@ func newTabsListCmd() *cobra.Command {
 
 func newTabsOpenCmd() *cobra.Command {
 	var window int
-	var background bool
+	var activate, background bool
 	cmd := &cobra.Command{
 		Use:   "open <url>",
-		Short: "Open a URL in a new tab and print its tab ID",
+		Short: "Open a URL in a new background tab and print its tab ID",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			input := map[string]any{"url": args[0]}
+			// 协议里省略 background 表示切到新标签页,所以总是显式下发。
+			input := map[string]any{"url": args[0], "background": background && !activate}
 			if cmd.Flags().Changed("window") {
 				input["windowId"] = window
-			}
-			if cmd.Flags().Changed("background") {
-				input["background"] = background
 			}
 			return dispatchBrowser(cmd, "tabs.open", browserTarget, mustInput(input), func(result json.RawMessage) error {
 				if outputFormat == outputJSON {
@@ -93,7 +91,9 @@ func newTabsOpenCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&window, "window", 0, "open in this window ID (default: the last-focused window)")
-	cmd.Flags().BoolVar(&background, "background", false, "open without activating the new tab (default: activates it)")
+	cmd.Flags().BoolVar(&activate, "activate", false, "switch to the new tab (default: the current tab stays in front)")
+	cmd.Flags().BoolVar(&background, "background", true, "open without switching to the new tab; this is the default")
+	cmd.MarkFlagsMutuallyExclusive("activate", "background")
 	return cmd
 }
 

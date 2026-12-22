@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
@@ -95,6 +96,9 @@ type endpoint struct {
 	timer     Timer
 	timerSeq  uint64
 
+	// allowForeground 表示客户端能否抢前台;会话在执行命令时直接读它,所以不经 Manager.mu。
+	allowForeground atomic.Bool
+
 	client *client
 }
 
@@ -138,6 +142,8 @@ type Info struct {
 	// WSURL 给 Puppeteer connect({browserWSEndpoint})。
 	WSURL           string
 	ClientConnected bool
+	// AllowForeground 表示客户端能切换标签页、聚焦窗口;默认不能,这类请求应答成功但不执行。
+	AllowForeground bool
 	ConnectedAt     time.Time
 	ExpiresAt       time.Time
 }
@@ -149,8 +155,9 @@ type Snapshot struct {
 }
 
 // Create 返回 browser 的端点,没有时创建一个;重复调用返回同一地址。host 是调用方连到 daemon 用的地址,写进返回的地址里。
+// allowForeground 非 nil 时设置客户端能否抢前台,立即对连着的客户端生效;nil 保持现有设置,新端点不允许。
 // browser 按 sctl 的目标规则解析,浏览器不在线时返回 bridge 的 BROWSER_OFFLINE / NO_BROWSER_CONNECTED 等错误。
-func (m *Manager) Create(browser, host string) (Snapshot, error) {
+func (m *Manager) Create(browser, host string, allowForeground *bool) (Snapshot, error) {
 	if err := checkHost(host); err != nil {
 		return Snapshot{}, err
 	}
@@ -178,6 +185,9 @@ func (m *Manager) Create(browser, host string) (Snapshot, error) {
 		m.byInstance[info.ID] = ep
 		m.armExpiryLocked(ep)
 		m.log.Info("created a CDP endpoint", zap.String("browser", info.ID))
+	}
+	if allowForeground != nil {
+		ep.allowForeground.Store(*allowForeground)
 	}
 	return Snapshot{Browser: BrowserRef{ID: info.ID, Name: info.Name}, Endpoint: ep.infoLocked(host)}, nil
 }
@@ -244,9 +254,10 @@ func checkHost(host string) error {
 // infoLocked 生成端点视图,调用方持有 m.mu。
 func (ep *endpoint) infoLocked(host string) *Info {
 	info := &Info{
-		HTTPURL:   "http://" + host + PathPrefix + ep.secret,
-		WSURL:     wsURL(host, ep.secret, ep.browserID),
-		ExpiresAt: ep.expiresAt,
+		HTTPURL:         "http://" + host + PathPrefix + ep.secret,
+		WSURL:           wsURL(host, ep.secret, ep.browserID),
+		AllowForeground: ep.allowForeground.Load(),
+		ExpiresAt:       ep.expiresAt,
 	}
 	if ep.client != nil {
 		info.ClientConnected = true

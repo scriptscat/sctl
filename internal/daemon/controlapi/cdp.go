@@ -20,7 +20,7 @@ func (h *Handler) cdpEndpoint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	snap, err := h.endpoints.Create(req.Browser, r.Host)
+	snap, err := h.endpoints.Create(req.Browser, r.Host, req.AllowForeground)
 	h.writeCDPSnapshot(w, snap, err)
 }
 
@@ -68,6 +68,7 @@ func (h *Handler) writeCDPSnapshot(w http.ResponseWriter, snap cdpendpoint.Snaps
 			HTTPURL:         e.HTTPURL,
 			WSURL:           e.WSURL,
 			ClientConnected: e.ClientConnected,
+			AllowForeground: e.AllowForeground,
 			ConnectedAt:     e.ConnectedAt,
 			ExpiresAt:       e.ExpiresAt,
 		}

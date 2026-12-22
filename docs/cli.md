@@ -447,7 +447,13 @@ await browser.disconnect();
 
 The client sees every tab Chrome lets a debugger attach to (not `chrome://` pages, extension pages, or the Chrome Web
 Store), including tabs the user or a page opens while it is connected; each tab it attaches shows Chrome's
-debugging infobar and gets focus emulation, so background tabs behave like the active one. Browser-level commands
+debugging infobar and gets focus emulation, so background tabs behave like the active one. The client therefore works
+in the background by default: a tab it opens (`context.newPage()`) opens in the background, and `page.bringToFront()`
+and `Target.activateTarget` succeed without switching tabs, so a script does not pull the user away from the tab they
+are on. When a script does need a tab in front — a page that does not render in the background, or a run the user wants
+to watch — pass `sctl cdp endpoint --allow-foreground`: the client can then switch tabs and focus windows. It takes
+effect at once, also for a connected client, and stays set for that endpoint until `--allow-foreground=false`;
+`sctl cdp status` shows the setting. Browser-level commands
 are answered by sctl, and commands for a page or its cross-process iframes go to that tab unchanged. Not supported,
 and answered with a CDP error saying sctl's CDP endpoint does not support them: new browser contexts (Playwright
 `browser.newContext()`, Puppeteer `createBrowserContext()`), granting permissions, window size and position,

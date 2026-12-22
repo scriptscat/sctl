@@ -24,7 +24,8 @@ func newCdpCmd() *cobra.Command {
 }
 
 func newCdpEndpointCmd() *cobra.Command {
-	return &cobra.Command{
+	var allowForeground bool
+	cmd := &cobra.Command{
 		Use:   "endpoint",
 		Short: "Create the browser's CDP endpoint for Playwright and Puppeteer, or show the existing one",
 		Long: "Create a CDP endpoint for the browser, or show the one it already has, and print its two addresses: the http://\n" +
@@ -36,12 +37,22 @@ func newCdpEndpointCmd() *cobra.Command {
 			"ENDPOINT_CONNECTED, and other commands (tabs, windows, bookmarks, ...) keep working. When the client\n" +
 			"disconnects, sctl detaches the tabs it attached and keeps them open, and the same address can connect again.\n" +
 			"The endpoint expires on sctl cdp close, when the daemon exits, when the browser is forgotten, or after 60 minutes\n" +
-			"without a connected client.",
+			"without a connected client.\n" +
+			"The client works in background tabs: new tabs open in the background, and Page.bringToFront and\n" +
+			"Target.activateTarget succeed without switching tabs, so a script does not pull the user away from the tab they\n" +
+			"are on. --allow-foreground lets the client switch tabs and focus windows; it takes effect at once, also for a\n" +
+			"connected client, and stays set for this endpoint until --allow-foreground=false.",
 		Args: cdpNoArgs("endpoint"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return dispatchCDP(cmd, control.PathCDPEndpoint, printCDPEndpoint)
+			req := control.CDPRequest{Browser: browserTarget}
+			if cmd.Flags().Changed("allow-foreground") {
+				req.AllowForeground = &allowForeground
+			}
+			return dispatchCDP(cmd, control.PathCDPEndpoint, req, printCDPEndpoint)
 		},
 	}
+	cmd.Flags().BoolVar(&allowForeground, "allow-foreground", false, "let the endpoint's client switch tabs and focus windows (default for a new endpoint: ignored)")
+	return cmd
 }
 
 func newCdpStatusCmd() *cobra.Command {
@@ -50,7 +61,7 @@ func newCdpStatusCmd() *cobra.Command {
 		Short: "Show the browser's CDP endpoint: addresses, whether a client is connected and since when, and when it expires",
 		Args:  cdpNoArgs("status"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return dispatchCDP(cmd, control.PathCDPStatus, printCDPEndpoint)
+			return dispatchCDP(cmd, control.PathCDPStatus, control.CDPRequest{Browser: browserTarget}, printCDPEndpoint)
 		},
 	}
 }
@@ -61,7 +72,7 @@ func newCdpCloseCmd() *cobra.Command {
 		Short: "Close the browser's CDP endpoint, disconnecting its client; the tabs stay open. Succeeds when there is none",
 		Args:  cdpNoArgs("close"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return dispatchCDP(cmd, control.PathCDPClose, printCDPClose)
+			return dispatchCDP(cmd, control.PathCDPClose, control.CDPRequest{Browser: browserTarget}, printCDPClose)
 		},
 	}
 }
@@ -76,9 +87,9 @@ func cdpNoArgs(sub string) cobra.PositionalArgs {
 }
 
 // dispatchCDP 是端点子命令的骨架:与 dispatchPage 相同的连接、取消与退出码映射,走 /control/cdp/*。
-func dispatchCDP(cmd *cobra.Command, path string, print func(json.RawMessage) error) error {
+func dispatchCDP(cmd *cobra.Command, path string, req control.CDPRequest, print func(json.RawMessage) error) error {
 	return dispatchWith(cmd, control.Target{Browser: browserTarget}, nil, canceledUnconfirmed, func(ctx context.Context, client *control.Client, _ func()) (control.CallResult, error) {
-		return client.CDP(ctx, path, control.CDPRequest{Browser: browserTarget})
+		return client.CDP(ctx, path, req)
 	}, func(result json.RawMessage) error {
 		if outputFormat == outputJSON {
 			return printResultJSON(result)
@@ -104,10 +115,15 @@ func printCDPEndpoint(raw json.RawMessage) error {
 		client = "connected since " + e.ConnectedAt.Local().Format(time.RFC3339)
 		expires = "60 minutes after the client disconnects"
 	}
+	foreground := "not allowed; the client's requests to switch tabs are ignored"
+	if e.AllowForeground {
+		foreground = "allowed; the client can switch tabs and focus windows"
+	}
 	fmt.Fprintf(os.Stdout, "CDP endpoint of browser %s (%s)\n", name, terminalSafe(res.Browser.ID))
 	fmt.Fprintf(os.Stdout, "  Playwright connectOverCDP:  %s\n", e.HTTPURL)
 	fmt.Fprintf(os.Stdout, "  Puppeteer browserWSEndpoint: %s\n", e.WSURL)
 	fmt.Fprintf(os.Stdout, "  client:  %s\n", client)
+	fmt.Fprintf(os.Stdout, "  foreground: %s\n", foreground)
 	fmt.Fprintf(os.Stdout, "  expires: %s\n", expires)
 	return nil
 }

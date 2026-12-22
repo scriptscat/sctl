@@ -268,7 +268,7 @@ It is optional in the schema so that an unconfirmed call that reaches the extens
 | `scripts.run` | ScriptCat | run a background or scheduled script once | none | L0 |
 | `scripts.logs` | ScriptCat | read a script's log entries | none | L0 |
 | `tabs.list` | browser | list tabs, optionally in one window | none | L0 |
-| `tabs.open` | browser | open a URL in a new tab and return its tab ID | none | L0 |
+| `tabs.open` | browser | open a URL in a new tab and return its tab ID; the tab is activated unless `background` is true, which `sctl tabs open` and MCP `tabs_open` send by default | none | L0 |
 | `tabs.close` | browser | close one or more tabs | none | L0 |
 | `tabs.activate` | browser | activate a tab and focus its window | none | L0 |
 | `tabs.current` | browser, internal | return the active tab of the last-focused normal window | none | L0 |
@@ -687,6 +687,12 @@ session sends to a tab, the daemon marks the tab endpoint-owned with `debugger.o
 commands (`Browser.*`, `Target.*`), forwards commands sent on an attached tab's session to that tab and returns the
 tab's events on the same session, and answers a feature it cannot provide (new browser contexts, permissions, window
 size and position, ignoring certificate errors) with a CDP error that names the unsupported feature.
+
+By default the client cannot take the foreground: `Target.createTarget` always sends `debugger.open` with
+`background: true`, and `Target.activateTarget` (for a known target) and `Page.bringToFront` on any session answer `{}`
+without reaching the browser. `allowForeground: true` in the `/control/cdp/endpoint` request lifts this, and `false`
+restores it, at once and also for a connected client; without the field the endpoint keeps its setting, and a new
+endpoint starts with `false`. Both `/control/cdp/endpoint` and `/control/cdp/status` report it as `allowForeground`.
 
 The client is disconnected when it closes the connection or the connection drops, when the session ends itself, on
 `sctl cdp close`, when the endpoint expires, when the browser instance disconnects, and when the daemon exits. The

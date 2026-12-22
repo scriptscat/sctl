@@ -383,7 +383,17 @@ func (h *harness) start(t *testing.T, hook Hook) *harness {
 // create 为 work 创建端点并返回它的地址。
 func (h *harness) create(t *testing.T) Info {
 	t.Helper()
-	snap, err := h.m.Create("work", h.host)
+	snap, err := h.m.Create("work", h.host, nil)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	return *snap.Endpoint
+}
+
+// allowForeground 对 work 的端点再调用一次 Create,改变它是否允许客户端抢前台。
+func (h *harness) allowForeground(t *testing.T, allow bool) Info {
+	t.Helper()
+	snap, err := h.m.Create("work", h.host, &allow)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

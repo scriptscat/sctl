@@ -18,8 +18,10 @@ Every command is `sctl <group> <verb>`. This skill uses the command line only, n
 This is not a throwaway test browser. Whatever you do happens in the user's real session, in front of them, as them.
 Keep these in mind and the rest follows:
 
-- **Leave their tabs alone.** Open your own tab with `sctl tabs open <url> --background` so you neither replace what
-  they are reading nor steal focus. Only act on an existing tab when the user points you at it.
+- **Leave their tabs alone.** Open your own tab with `sctl tabs open <url>`: it opens in the background, so you neither
+  replace what they are reading nor steal focus. Do not switch tabs or windows under them (`tabs open --activate`,
+  `tabs activate`, `windows focus`, `windows open`, `cdp endpoint --allow-foreground`) unless they asked to see it.
+  Only act on an existing tab when the user points you at it.
 - **Pin the tab.** `page`, `debug` and `cdp send` default to the active tab of the last-focused window, and the user
   can switch tabs between two of your commands. Get the tab ID once, then pass `--tab <id>` every time.
 - **Clicks are real.** A click on Save, Send, Buy or Delete does exactly that, as the user. Reproducing a bug on
@@ -109,7 +111,7 @@ are unavailable on that browser.
 ## The core loop: snapshot, act, check
 
 ```sh
-TAB=$(sctl tabs open https://example.com --background -o json | jq .tabId)   # prints {"tabId": N}
+TAB=$(sctl tabs open https://example.com -o json | jq .tabId)   # prints {"tabId": N}
 sctl page wait --load load --tab $TAB      # tabs open returns before the page has loaded
 sctl page snapshot --tab $TAB              # accessibility tree; actionable nodes carry [ref=eN]
 sctl page fill e12 "hello" --tab $TAB      # act on a ref from that snapshot

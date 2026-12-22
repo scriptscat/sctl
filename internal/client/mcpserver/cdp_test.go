@@ -97,6 +97,16 @@ func TestCdpEndpointTools(t *testing.T) {
 			}
 		})
 
+		Convey("cdp_endpoint 的 allowForeground 原样转发;cdp_close 不接受它", func() {
+			_, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "cdp_endpoint", Arguments: map[string]any{"allowForeground": true}})
+			So(err, ShouldBeNil)
+			allow := true
+			So(caller.cdp, ShouldResemble, []cdpCall{{path: control.PathCDPEndpoint, req: control.CDPRequest{AllowForeground: &allow}}})
+			_, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "cdp_close", Arguments: map[string]any{"allowForeground": true}})
+			So(err, ShouldNotBeNil)
+			So(caller.cdp, ShouldHaveLength, 1)
+		})
+
 		Convey("省略 browser 时交给 daemon 选择;多余参数不转发", func() {
 			_, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "cdp_endpoint"})
 			So(err, ShouldBeNil)

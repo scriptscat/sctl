@@ -57,7 +57,7 @@ type Page interface {
 // CDPEndpoints 是控制 API 依赖的原始 CDP 端点能力面,由 *cdpendpoint.Manager 实现。
 // host 是调用方连到 daemon 用的地址,端点地址用它拼出,调用方一定能连上。
 type CDPEndpoints interface {
-	Create(browser, host string) (cdpendpoint.Snapshot, error)
+	Create(browser, host string, allowForeground *bool) (cdpendpoint.Snapshot, error)
 	Status(browser, host string) (cdpendpoint.Snapshot, error)
 	Close(ctx context.Context, browser string) (cdpendpoint.BrowserRef, bool, error)
 }

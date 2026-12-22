@@ -129,12 +129,24 @@ func TestCdpEndpointCommands(t *testing.T) {
 			code, out := runCLI("cdp", "endpoint", "--browser", "work")
 			So(code, ShouldEqual, exitOK)
 			So(stub.path, ShouldEqual, control.PathCDPEndpoint)
-			So(stub.last.Browser, ShouldEqual, "work")
+			So(stub.last, ShouldResemble, control.CDPRequest{Browser: "work"})
 			So(out, ShouldEqual, "CDP endpoint of browser work (inst-work)\n"+
 				"  Playwright connectOverCDP:  http://127.0.0.1:8643/cdp/s\n"+
 				"  Puppeteer browserWSEndpoint: ws://127.0.0.1:8643/cdp/s/devtools/browser/b\n"+
 				"  client:  none connected\n"+
+				"  foreground: not allowed; the client's requests to switch tabs are ignored\n"+
 				"  expires: "+expires.Local().Format(time.RFC3339)+" unless a client connects\n")
+		})
+
+		Convey("endpoint 只在给出 --allow-foreground 时转发它,并如实显示端点是否允许抢前台", func() {
+			for flag, want := range map[string]bool{"--allow-foreground": true, "--allow-foreground=false": false} {
+				stub := stubCDPDaemon(t, control.CallResult{OK: true, Result: json.RawMessage(`{"browser":{"id":"inst-work","name":"work"},"endpoint":{` +
+					`"httpUrl":"http://h/cdp/s","wsUrl":"ws://h/cdp/s/devtools/browser/b","clientConnected":false,"allowForeground":true,"expiresAt":"2026-10-09T13:00:00Z"}}`)})
+				code, out := runCLI("cdp", "endpoint", flag)
+				So(code, ShouldEqual, exitOK)
+				So(stub.last, ShouldResemble, control.CDPRequest{AllowForeground: &want})
+				So(out, ShouldContainSubstring, "  foreground: allowed; the client can switch tabs and focus windows\n")
+			}
 		})
 
 		Convey("status 在客户端连着时打印连上的时间,失效从客户端断开起计", func() {
