@@ -266,8 +266,9 @@ upgraded and an older daemon restarted.
 instance connected returns an error. Every tab/window tool accepts an optional `browser` argument (name or
 instance-ID prefix) to pick a target; `browsers_list` itself lists the paired instances. Without a target and
 with several instances online, `tabs_list` and `windows_list` combine every online instance's results, tagging
-each item with its browser, while `tabs_open`, `tabs_close`, and `tabs_activate` return an error listing them. Unlike the ScriptCat write and source-read tools above, these run immediately with no
-browser-side approval step (see [threat-model.md](./threat-model.md)).
+each item with its browser, while `tabs_open`, `tabs_close`, and `tabs_activate` return an error listing them.
+`tabs_open` opens the tab in the background unless `background: false` is passed. Unlike the ScriptCat write and
+source-read tools above, these run immediately with no browser-side approval step (see [threat-model.md](./threat-model.md)).
 
 ### Domain tools and `reading_list`
 
@@ -565,8 +566,8 @@ page content.
 #### `cdp_endpoint` and `cdp_close`
 
 `cdp_endpoint` creates the browser's raw CDP endpoint, or returns the one it already has, and doubles as its status:
-it takes only `browser` and returns `httpUrl` (for Playwright `chromium.connectOverCDP`), `wsUrl` (for Puppeteer
-`connect({browserWSEndpoint})`), `clientConnected`, `connectedAt` while a client is connected, and `expiresAt` while
+it takes `browser` and `allowForeground` and returns `httpUrl` (for Playwright `chromium.connectOverCDP`), `wsUrl` (for Puppeteer
+`connect({browserWSEndpoint})`), `clientConnected`, `allowForeground`, `connectedAt` while a client is connected, and `expiresAt` while
 none is. A connected client gets full control of every tab Chrome lets a debugger attach to in that browser, with no
 approval, and the URLs carry the secret that is its only credential — keep them out of anything shared. One client
 at a time; while it is connected, the `page_*`, `debug_*`, and `cdp_send` tools on that browser return
@@ -574,6 +575,8 @@ at a time; while it is connected, the `page_*`, `debug_*`, and `cdp_send` tools 
 attached and keeps them open, and the same URL can connect again. `cdp_close` (also only `browser`) closes the
 endpoint at once, disconnecting its client, and succeeds with `closed: false` when there is none; otherwise the
 endpoint expires when the daemon exits, when the browser is forgotten, or after 60 minutes without a connected client.
+The client works in background tabs and cannot switch tabs or focus a window unless `allowForeground: true` is passed;
+omitting it keeps the endpoint's setting, and a new endpoint starts with `false`.
 Lifecycle details are in [protocol.md](./protocol.md#34-raw-cdp-endpoint) and the security trade in
 [threat-model.md](./threat-model.md).
 

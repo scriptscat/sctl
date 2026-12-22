@@ -120,7 +120,7 @@ func TestTabsList(t *testing.T) {
 	})
 }
 
-// TestTabsOpen 覆盖 sctl tabs open:打印新标签 ID,--window/--background 透传。
+// TestTabsOpen 覆盖 sctl tabs open:打印新标签 ID,默认在后台打开,--activate 才切过去。
 func TestTabsOpen(t *testing.T) {
 	Convey("sctl tabs open 打开一个标签并打印它的标签 ID", t, func() {
 		Convey("默认表格打印标签 ID", func() {
@@ -138,7 +138,7 @@ func TestTabsOpen(t *testing.T) {
 			So(out, ShouldContainSubstring, `"tabId": 42`)
 		})
 
-		Convey("--window 与 --background 透传给请求", func() {
+		Convey("--window 透传给请求;--background 是默认行为的显式写法", func() {
 			req := stubDaemonCapturing(t, control.CallResult{OK: true, Result: []byte(`{"tabId":1}`)})
 			code, _ := runCLI("tabs", "open", "https://example.com", "--window", "9", "--background")
 			So(code, ShouldEqual, exitOK)
@@ -148,12 +148,27 @@ func TestTabsOpen(t *testing.T) {
 			So(string(req.Input), ShouldContainSubstring, `"background":true`)
 		})
 
-		Convey("不带 --window/--background 时只下发 url", func() {
+		Convey("默认在后台打开,不切走用户正在看的标签页", func() {
 			req := stubDaemonCapturing(t, control.CallResult{OK: true, Result: []byte(`{"tabId":1}`)})
 			code, _ := runCLI("tabs", "open", "https://example.com")
 			So(code, ShouldEqual, exitOK)
-			So(string(req.Input), ShouldNotContainSubstring, "windowId")
-			So(string(req.Input), ShouldNotContainSubstring, "background")
+			So(string(req.Input), ShouldEqualJSON, `{"url":"https://example.com","background":true}`)
+		})
+
+		Convey("--activate 与旧写法 --background=false 切到新标签页", func() {
+			for _, flag := range []string{"--activate", "--background=false"} {
+				req := stubDaemonCapturing(t, control.CallResult{OK: true, Result: []byte(`{"tabId":1}`)})
+				code, _ := runCLI("tabs", "open", "https://example.com", flag)
+				So(code, ShouldEqual, exitOK)
+				So(string(req.Input), ShouldEqualJSON, `{"url":"https://example.com","background":false}`)
+			}
+		})
+
+		Convey("--activate 与 --background 互相矛盾,同时给出时报错,不打开标签页", func() {
+			req := stubDaemonCapturing(t, control.CallResult{OK: true, Result: []byte(`{"tabId":1}`)})
+			code, _ := runCLI("tabs", "open", "https://example.com", "--activate", "--background")
+			So(code, ShouldNotEqual, exitOK)
+			So(req.Action, ShouldBeEmpty)
 		})
 	})
 }

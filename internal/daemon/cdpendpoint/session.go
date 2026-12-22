@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -54,6 +55,7 @@ type Browser struct {
 	m          *Manager
 	instanceID string
 	browserID  string
+	foreground *atomic.Bool
 	ctx        context.Context
 	cancel     context.CancelCauseFunc
 	events     chan Notification
@@ -74,6 +76,7 @@ func newBrowser(m *Manager, ep *endpoint, c *client) *Browser {
 		m:          m,
 		instanceID: ep.instanceID,
 		browserID:  ep.browserID,
+		foreground: &ep.allowForeground,
 		ctx:        c.ctx,
 		cancel:     c.cancel,
 		events:     make(chan Notification, notificationBuffer),
@@ -85,6 +88,10 @@ func newBrowser(m *Manager, ep *endpoint, c *client) *Browser {
 
 // BrowserID 是端点 WS 地址最后一段的浏览器目标 ID,客户端查询浏览器自己的目标信息时用它。
 func (b *Browser) BrowserID() string { return b.browserID }
+
+// ForegroundAllowed 表示客户端此刻能否切换标签页、聚焦窗口。这是用户自己的浏览器,默认不能:自动化脚本照例在点击前
+// 把页面切到前台,会把用户从正在看的标签页拽走,而端点的标签页开着焦点模拟,在后台一样能操作。
+func (b *Browser) ForegroundAllowed() bool { return b.foreground.Load() }
 
 // Notifications 送达这个浏览器的 debugger.event、debugger.detached 与 debugger.tabCreated / tabUpdated / tabRemoved,
 // 按到达顺序。Hook 要及时取走:积压超过上限时会话被结束。channel 不会关闭,会话结束看 Serve 的 ctx。

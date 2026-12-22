@@ -158,6 +158,9 @@ type ForgetBrowserRequest struct {
 // CDPRequest 是 /control/cdp/* 的请求体:Browser 是目标浏览器(名称或实例 ID 前缀),空串由 daemon 按在线实例选择。
 type CDPRequest struct {
 	Browser string `json:"browser,omitempty"`
+	// AllowForeground 只用于 /control/cdp/endpoint:端点的客户端能否切换标签页、聚焦窗口。省略时保持端点现有的设置,
+	// 新端点不允许。
+	AllowForeground *bool `json:"allowForeground,omitempty"`
 }
 
 // CDPBrowserRef 标识端点所属的浏览器实例。
@@ -174,6 +177,7 @@ type CDPEndpoint struct {
 	// WSURL 给 Puppeteer connect({browserWSEndpoint})。
 	WSURL           string    `json:"wsUrl"`
 	ClientConnected bool      `json:"clientConnected"`
+	AllowForeground bool      `json:"allowForeground"`
 	ConnectedAt     time.Time `json:"connectedAt,omitzero"`
 	ExpiresAt       time.Time `json:"expiresAt,omitzero"`
 }

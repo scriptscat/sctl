@@ -18,6 +18,8 @@ type toolDef struct {
 	// progress 非 nil 时覆盖按 protocol.json 推出的 progress 计划。protocol.json 的 blocking 区分不出
 	// 「等审批」与「等脚本运行结束」(scripts.run 与 scripts.list 同为 none),而 ScriptCat 方法默认按审批文案发。
 	progress func(args json.RawMessage) progressPlan
+	// defaults 是调用方省略时补上的参数,用在工具的默认值与协议里「省略」的含义不同时。
+	defaults map[string]any
 	// upgradeHintOnMissing 为 true 时,旧版 ScriptCat 回 METHOD_NOT_FOUND 的错误结果附上升级提示。
 	upgradeHintOnMissing bool
 }
@@ -235,8 +237,9 @@ var toolDefs = []toolDef{
 	{
 		action:      "tabs.open",
 		name:        "tabs_open",
-		description: "Open a new tab in a browser window at the specified URL and return the tab ID.",
+		description: "Open a new tab in a browser window at the specified URL and return the tab ID. The tab opens in the background, so the user stays on the tab they are using; pass background: false only when the user should see the new tab at once.",
 		inputSchema: `{"type":"object","properties":{"url":{"type":"string"},"windowId":{"type":"integer","minimum":0},"background":{"type":"boolean"}},"required":["url"],"additionalProperties":false}`,
+		defaults:    map[string]any{"background": true},
 	},
 	{
 		action:      "tabs.close",

@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -103,6 +104,18 @@ func compileInputSchema(name, inputSchema string) *jsonschema.Schema {
 	return schema
 }
 
+// withDefaults 补上 args 里没有的默认参数;没有默认参数时原样返回。
+func withDefaults(args json.RawMessage, defaults map[string]any) (json.RawMessage, error) {
+	if len(defaults) == 0 {
+		return args, nil
+	}
+	merged := maps.Clone(defaults)
+	if err := json.Unmarshal(args, &merged); err != nil {
+		return nil, err
+	}
+	return json.Marshal(merged)
+}
+
 // defaultArguments 把省略的 arguments(MCP 允许)当作空对象,之后的校验与转发都只面对一个 JSON 对象。
 func defaultArguments(req *mcp.CallToolRequest) {
 	if len(req.Params.Arguments) == 0 {
@@ -174,6 +187,9 @@ func registerTool(srv *mcp.Server, td toolDef, action protocol.Action, caller Br
 		}
 		if err != nil {
 			return nil, fmt.Errorf("split %s arguments: %w", td.name, err)
+		}
+		if req.Params.Arguments, err = withDefaults(req.Params.Arguments, td.defaults); err != nil {
+			return nil, fmt.Errorf("apply %s defaults: %w", td.name, err)
 		}
 		if td.action == "scripts.source.get" {
 			var args map[string]any

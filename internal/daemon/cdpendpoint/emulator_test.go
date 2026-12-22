@@ -285,7 +285,7 @@ func TestTargetCommands(t *testing.T) {
 			r, at := c.response(c.send("", "Target.createTarget", `{"url":"about:blank"}`))
 			So(r.Error, ShouldBeNil)
 			So(string(r.Result), ShouldEqualJSON, `{"targetId":"T100"}`)
-			So(h.log.count("debugger.open about:blank"), ShouldEqual, 1)
+			So(h.log.count("debugger.open about:blank background"), ShouldEqual, 1)
 			created := c.events("Target.targetCreated", at)
 			So(targetInfoOf(created[len(created)-1])["targetId"], ShouldEqual, "T100")
 			So(attachedSessions(c.events("Target.attachedToTarget", at)), ShouldContainKey, "T100")
@@ -297,14 +297,43 @@ func TestTargetCommands(t *testing.T) {
 			So(len(c.events("Target.attachedToTarget", -1)), ShouldEqual, 3)
 		})
 
-		Convey("createTarget 的 background 在后台打开;指定浏览器上下文时不支持,不打开标签页", func() {
+		Convey("默认不抢前台:新标签页总在后台打开,激活与 bringToFront 应答成功但不切换标签页", func() {
 			chrome.addTab(generated.DebuggerTabNotification{TabId: 100, TargetId: "T100", URL: "https://new.test/"})
+			So(c.call("", "Target.createTarget", `{"url":"https://new.test/"}`).Error, ShouldBeNil)
+			So(h.log.count("debugger.open https://new.test/ background"), ShouldEqual, 1)
+			for _, r := range []cdpMessage{
+				c.call("", "Target.activateTarget", `{"targetId":"T6"}`),
+				c.call(sessions["T6"], "Page.bringToFront", `{}`),
+			} {
+				So(r.Error, ShouldBeNil)
+				So(string(r.Result), ShouldEqualJSON, `{}`)
+			}
+			So(h.log.count("tabs.activate 6"), ShouldEqual, 0)
+			So(strings.Join(h.log.all(), "\n"), ShouldNotContainSubstring, "Page.bringToFront")
+		})
+
+		Convey("允许抢前台后立即对连着的客户端生效:照客户端说的在前台打开、激活、bringToFront;收回后又不切换", func() {
+			chrome.addTab(generated.DebuggerTabNotification{TabId: 100, TargetId: "T100", URL: "https://new.test/"})
+			h.allowForeground(t, true)
+			So(c.call("", "Target.createTarget", `{"url":"https://new.test/"}`).Error, ShouldBeNil)
+			So(h.log.count("debugger.open https://new.test/"), ShouldEqual, 1)
 			So(c.call("", "Target.createTarget", `{"url":"https://new.test/","background":true}`).Error, ShouldBeNil)
 			So(h.log.count("debugger.open https://new.test/ background"), ShouldEqual, 1)
+			So(c.call("", "Target.activateTarget", `{"targetId":"T6"}`).Error, ShouldBeNil)
+			So(h.log.count("tabs.activate 6"), ShouldEqual, 1)
+			So(c.call(sessions["T6"], "Page.bringToFront", `{}`).Error, ShouldBeNil)
+			So(strings.Join(h.log.all(), "\n"), ShouldContainSubstring, "Page.bringToFront")
+
+			h.allowForeground(t, false)
+			So(c.call("", "Target.activateTarget", `{"targetId":"T6"}`).Error, ShouldBeNil)
+			So(h.log.count("tabs.activate 6"), ShouldEqual, 1)
+		})
+
+		Convey("createTarget 指定浏览器上下文时不支持,不打开标签页", func() {
 			r := c.call("", "Target.createTarget", `{"url":"https://new.test/","browserContextId":"CTX9"}`)
 			So(r.Error, ShouldNotBeNil)
 			So(r.Error.Message, ShouldContainSubstring, "sctl's CDP endpoint does not support new browser contexts")
-			So(h.log.count("debugger.open https://new.test/ background")+h.log.count("debugger.open https://new.test/"), ShouldEqual, 1)
+			So(strings.Join(h.log.all(), "\n"), ShouldNotContainSubstring, "debugger.open")
 		})
 
 		Convey("closeTarget 关闭那个标签页;标签页关闭后报告分离与销毁", func() {
@@ -321,9 +350,7 @@ func TestTargetCommands(t *testing.T) {
 			So(gone.Error, ShouldResemble, &cdpError{Code: -32001, Message: "Session with given id not found: " + sessions["T6"]})
 		})
 
-		Convey("activateTarget 激活那个标签页;未知的目标返回 Chrome 的错误", func() {
-			So(c.call("", "Target.activateTarget", `{"targetId":"T6"}`).Error, ShouldBeNil)
-			So(h.log.count("tabs.activate 6"), ShouldEqual, 1)
+		Convey("激活或附加未知的目标返回 Chrome 的错误", func() {
 			r := c.call("", "Target.activateTarget", `{"targetId":"NOPE"}`)
 			So(r.Error, ShouldResemble, &cdpError{Code: -32602, Message: "No target with given id found"})
 			r = c.call("", "Target.attachToTarget", `{"targetId":"NOPE","flatten":true}`)

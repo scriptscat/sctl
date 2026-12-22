@@ -39,10 +39,20 @@ func TestCreateEndpoint(t *testing.T) {
 			So(first.ExpiresAt, ShouldEqual, h.clock.Now().Add(time.Hour))
 		})
 
+		Convey("端点默认不允许客户端抢前台;再次创建可以改,不指定时保持原样,地址不变", func() {
+			first := h.create(t)
+			So(first.AllowForeground, ShouldBeFalse)
+			allowed := h.allowForeground(t, true)
+			So(allowed.AllowForeground, ShouldBeTrue)
+			So(allowed.HTTPURL, ShouldEqual, first.HTTPURL)
+			So(h.create(t).AllowForeground, ShouldBeTrue)
+			So(h.allowForeground(t, false).AllowForeground, ShouldBeFalse)
+		})
+
 		Convey("不同浏览器的端点密钥不同", func() {
 			h.bridge.instances["home"] = &fakeInstance{id: "inst-home", online: true}
 			work := h.create(t)
-			home, err := h.m.Create("home", h.host)
+			home, err := h.m.Create("home", h.host, nil)
 			So(err, ShouldBeNil)
 			So(secretOf(*home.Endpoint), ShouldNotEqual, secretOf(work))
 			So(home.Browser, ShouldResemble, BrowserRef{ID: "inst-home", Name: "home"})
@@ -50,17 +60,17 @@ func TestCreateEndpoint(t *testing.T) {
 
 		Convey("浏览器离线或没有浏览器连着时返回第 1 期的错误码,不创建端点", func() {
 			h.bridge.setOnline("work", false)
-			_, err := h.m.Create("work", h.host)
+			_, err := h.m.Create("work", h.host, nil)
 			var be *bridge.Error
 			So(errors.As(err, &be), ShouldBeTrue)
 			So(be.Code, ShouldEqual, generated.ErrorCodeBrowserOffline)
-			_, err = h.m.Create("", h.host)
+			_, err = h.m.Create("", h.host, nil)
 			So(errors.As(err, &be), ShouldBeTrue)
 			So(be.Code, ShouldEqual, generated.ErrorCodeNoBrowserConnected)
 		})
 
 		Convey("调用方经主机名连到 daemon 时不给出必被 Host 检查拒绝的地址:INVALID_REQUEST,不创建端点", func() {
-			_, err := h.m.Create("work", "devbox.lan:8643")
+			_, err := h.m.Create("work", "devbox.lan:8643", nil)
 			var be *bridge.Error
 			So(errors.As(err, &be), ShouldBeTrue)
 			So(be.Code, ShouldEqual, generated.ErrorCodeInvalidRequest)

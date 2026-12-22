@@ -17,7 +17,7 @@ Time flags (`--since`, `--until`) take an RFC 3339 time or a duration ago such a
 | Command | Notes |
 |---|---|
 | `tabs list [--window W]` | tabId, windowId, active, pinned, groupId, title, url |
-| `tabs open <url> [--background] [--window W]` | Opens a tab and prints its ID. Activates it unless `--background` — prefer `--background` so the user's current tab stays in front |
+| `tabs open <url> [--activate] [--window W]` | Opens a tab in the background and prints its ID, so the user's current tab stays in front. `--activate` switches to the new tab |
 | `tabs close <tabId>...` | Closes tabs (`recent restore` brings one back) |
 | `tabs activate <tabId>` | Activates the tab and focuses its window |
 | `tabs move <tabId>... [--window W] [--index I]` | Moves to a window and position; `-1` is the end |

@@ -547,7 +547,7 @@ func TestBrowserToolsForwardTheOptionalBrowserArgument(t *testing.T) {
 
 		So(caller.actions, ShouldResemble, []string{"tabs.open", "windows.list"})
 		So(caller.browserParams, ShouldResemble, []string{"work", ""})
-		So(string(caller.inputs[0]), ShouldEqual, `{"url":"https://example.com"}`)
+		So(string(caller.inputs[0]), ShouldEqualJSON, `{"url":"https://example.com","background":true}`)
 	})
 
 	Convey("除 browsers_list 外,每个浏览器工具都声明可选的 browser 参数", t, func() {
@@ -559,6 +559,24 @@ func TestBrowserToolsForwardTheOptionalBrowserArgument(t *testing.T) {
 			So(schemaPropsOf(toolByName(res, name)), ShouldContainKey, "browser")
 		}
 		So(schemaPropsOf(toolByName(res, "browsers_list")), ShouldNotContainKey, "browser")
+	})
+}
+
+func TestTabsOpenStaysInTheBackgroundUnlessAsked(t *testing.T) {
+	Convey("tabs_open 默认在后台打开,只有 background:false 才切到新标签页", t, func() {
+		p := loadProto(t)
+		caller := &fakeCaller{result: control.CallResult{OK: true, Result: json.RawMessage(`{"tabId":7}`)}}
+		session := connect(t, Deps{Name: "s", Version: "v0", Proto: p, Caller: caller}, nil)
+
+		for _, args := range []map[string]any{
+			{"url": "https://example.com"},
+			{"url": "https://example.com", "background": false},
+		} {
+			_, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "tabs_open", Arguments: args})
+			So(err, ShouldBeNil)
+		}
+		So(string(caller.inputs[0]), ShouldEqualJSON, `{"url":"https://example.com","background":true}`)
+		So(string(caller.inputs[1]), ShouldEqualJSON, `{"url":"https://example.com","background":false}`)
 	})
 }
 

@@ -22,12 +22,15 @@ import (
 type fakeEndpoints struct {
 	browsers []string
 	hosts    []string
-	snapshot cdpendpoint.Snapshot
-	closed   bool
-	err      error
+	// allowForeground 是 Create 收到的 allowForeground,nil 表示调用方没有指定。
+	allowForeground *bool
+	snapshot        cdpendpoint.Snapshot
+	closed          bool
+	err             error
 }
 
-func (f *fakeEndpoints) Create(browser, host string) (cdpendpoint.Snapshot, error) {
+func (f *fakeEndpoints) Create(browser, host string, allowForeground *bool) (cdpendpoint.Snapshot, error) {
+	f.allowForeground = allowForeground
 	f.browsers = append(f.browsers, "create "+browser)
 	f.hosts = append(f.hosts, host)
 	return f.snapshot, f.err
@@ -85,10 +88,20 @@ func TestControlCDPEndpoint(t *testing.T) {
 				So(res.OK, ShouldBeTrue)
 				So(string(res.Result), ShouldEqualJSON, `{"browser":{"id":"inst-work","name":"work"},"endpoint":{`+
 					`"httpUrl":"http://127.0.0.1:8643/cdp/s","wsUrl":"ws://127.0.0.1:8643/cdp/s/devtools/browser/b",`+
-					`"clientConnected":true,"connectedAt":"2026-10-09T12:00:00Z"}}`)
+					`"clientConnected":true,"allowForeground":false,"connectedAt":"2026-10-09T12:00:00Z"}}`)
 			}
 			So(endpoints.browsers, ShouldResemble, []string{"create work", "status work"})
 			So(endpoints.hosts, ShouldResemble, []string{"127.0.0.1:9000", "127.0.0.1:9000"})
+		})
+
+		Convey("endpoint 把 allowForeground 交给端点,省略时不指定;结果给出端点当前的设置", func() {
+			endpoints.snapshot.Endpoint.AllowForeground = true
+			allow := true
+			_, res := postCDP(mux, control.PathCDPEndpoint, testControlToken, "127.0.0.1:8643", control.CDPRequest{AllowForeground: &allow})
+			So(endpoints.allowForeground, ShouldResemble, &allow)
+			So(string(res.Result), ShouldContainSubstring, `"allowForeground":true`)
+			_, _ = postCDP(mux, control.PathCDPEndpoint, testControlToken, "127.0.0.1:8643", control.CDPRequest{})
+			So(endpoints.allowForeground, ShouldBeNil)
 		})
 
 		Convey("status 在没有端点时 endpoint 为 null", func() {
